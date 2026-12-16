@@ -176,7 +176,7 @@
     var base = this.xfs[+s] || this.xfs[0];
     var open = /^<xf\b[^>]*?(?=\/?>)/.exec(base)[0]
       .replace(/\s*\bfontId="\d+"/, '').replace(/\s*\bapplyFont="\d"/, '').replace(/\s*\bapplyAlignment="\d"/, '');
-    var xf = open + ' fontId="' + VALUE_FONT_ID + '" applyFont="1" applyAlignment="1"><alignment horizontal="' + (align || 'left') + '" vertical="center" wrapText="1"/></xf>';
+    var xf = open + ' fontId="' + VALUE_FONT_ID + '" applyFont="1" applyAlignment="1"><alignment horizontal="' + (align || 'left') + '" vertical="top" wrapText="1"/></xf>';
     this.added.push(xf);
     return (this.map[key] = this.count + this.added.length - 1);
   };
@@ -482,8 +482,8 @@
   /* Escribe la instrucción en negrita (como en el formato) y debajo el dato, en lugar de las líneas ____ */
   Writer.prototype.guided = function (ref, instr, text) {
     text = v(text); if (!text) return;
-    var c = this.cell(ref);
-    c.attrs = c.attrs.replace(/\s*\bt="[^"]*"/, '') + ' t="inlineStr"';
+    var c = this.cell(ref), sm = /\bs="(\d+)"/.exec(c.attrs), s = sm ? sm[1] : '0';
+    c.attrs = ' s="' + this.st.value(s, 'left') + '" t="inlineStr"';
     var rp = '<sz val="8.5"/><color rgb="FF222222"/><rFont val="Aptos"/><family val="2"/>';
     c.inner = '<is><r><rPr><b/>' + rp + '</rPr><t xml:space="preserve">' + xesc(instr) + '</t></r><r><rPr>' + rp + '</rPr><t xml:space="preserve">\n' + xesc(text) + '</t></r></is>';
     this.filled.push({ ref: ref, text: instr + '\n' + text });
