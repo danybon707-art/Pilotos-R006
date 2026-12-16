@@ -479,6 +479,16 @@
   }
 
 
+  /* Escribe la instrucción en negrita (como en el formato) y debajo el dato, en lugar de las líneas ____ */
+  Writer.prototype.guided = function (ref, instr, text) {
+    text = v(text); if (!text) return;
+    var c = this.cell(ref);
+    c.attrs = c.attrs.replace(/\s*\bt="[^"]*"/, '') + ' t="inlineStr"';
+    var rp = '<sz val="8.5"/><color rgb="FF222222"/><rFont val="Aptos"/><family val="2"/>';
+    c.inner = '<is><r><rPr><b/>' + rp + '</rPr><t xml:space="preserve">' + xesc(instr) + '</t></r><r><rPr>' + rp + '</rPr><t xml:space="preserve">\n' + xesc(text) + '</t></r></is>';
+    this.filled.push({ ref: ref, text: instr + '\n' + text });
+  };
+
   /* ---------- Excel por etapa (formato en 3 partes, una plantilla por parte) ---------- */
   var CRIT_ROWS = [0, 1, 2, 4, 5]; /* criterios de la app -> filas del formato ("¿Se identificaron mejoras?" no está en la app) */
   function fillStage(S, wb, styles, d, stage) {
@@ -518,8 +528,9 @@
       W.text('AC17', s1.lugar); W.text('I20', s1.responsable); W.text('AC20', s1.encargado);
       W.text('I22', s1.objetivo); W.text('AC22', s1.partes);
       W.text('I25', s1.resultado); W.text('AC25', s1.evidenciaCom); W.text('I28', s1.alcance);
-      W.text('N37', s2.hipotesis); W.text('N39', s2.lineaBase); W.text('N47', s2.metodo);
-      if (v(s2.criterios)) W.text('N55', s2.criterios);
+      W.text('N37', s2.hipotesis); W.guided('N39', 'Describa el estado actual mediante datos disponibles, por ejemplo: producción, tiempo, productividad, calidad, costo u otra variable relevante:', s2.lineaBase);
+      W.guided('N47', 'Indique mediciones, observaciones, análisis, muestras, comparaciones o fuentes de evidencia:', s2.metodo);
+      W.guided('N55', 'Indique condiciones mínimas para considerar favorable la prueba:', s2.criterios);
       kpis(63, false);
       valid(75);
     } else if (stage === 'campo') {
