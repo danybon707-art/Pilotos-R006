@@ -509,6 +509,7 @@ function renderPhase(p, ph) {
     var parts = vw.t.split(' · ');
     h += '<button class="secitem" data-go="v=view&p=' + p.id + '&ph=' + ph + '&i=' + i + '"><span class="num">' + (parts.length > 1 ? esc(parts[0]) : '📷') + '</span><span class="tx">' + esc(parts.length > 1 ? parts.slice(1).join(' · ') : vw.t) + '</span>' + badge + '</button>';
   });
+  h += '<div class="dock"><div class="in-dock"><button class="btn primary" data-act="excelStage" data-ph="' + ph + '" id="btnStage">📄 Generar Excel de esta parte</button></div></div>';
   h += '</main>';
   app.innerHTML = h;
 }
@@ -870,6 +871,39 @@ function addFotos(p, files) {
   chain.then(function () { save(p, true); render(); toast(n + ' foto(s) guardada(s). Agregue una descripción.'); }, function () { toast('No se pudieron guardar las fotos.'); render(); });
 }
 
+/* ---------- Excel por etapa: genera solo la parte correspondiente ---------- */
+var STAGE_FILE = { antes: 'Parte1_Antes', campo: 'Parte2_Durante', cierre: 'Parte3_Cierre' };
+function makeStageExcel(p, ph) {
+  var btn = document.getElementById('btnStage');
+  var label = '📄 Generar Excel de esta parte';
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Generando…'; }
+  var E = eff(p), rec = E.data, fotos = p.fotos || [];
+  var withPhotos = ph === 'campo' && fotos.length > 0;
+  if (ph === 'cierre') {
+    rec.s9 = rec.s9 || {};
+    if (blank(rec.s9.grafico)) rec.s9.grafico = autoComparacion(E);
+    if (blank(rec.s9.conclusion)) rec.s9.conclusion = autoConclusion(E);
+    if (fotos.length) {
+      rec.s13 = rec.s13 || {};
+      var base = rec.s13.na ? [] : (rec.s13.rows || []);
+      rec.s13 = { na: false, rows: base.concat(fotos.map(function (f, i) {
+        return { anexo: 'Fotografía ' + (i + 1), desc: (f.caption || 'Fotografía de campo') + ' (' + fmtTs(f.at) + ') — ver Excel de la Parte 2' };
+      })) };
+    }
+  }
+  var photosP = withPhotos ? Promise.all(fotos.map(function (f) {
+    return getPhoto(f.id).then(function (b) { return b ? b.arrayBuffer() : null; }).then(function (ab) { return ab ? { bytes: new Uint8Array(ab), w: f.w, h: f.h, caption: f.caption } : null; });
+  })).then(function (x) { return x.filter(Boolean); }) : Promise.resolve([]);
+  photosP.then(function (photos) {
+    return COR.buildStage(JSZip, rec, ph, self.COR_ETAPAS_B64[ph], { photos: photos });
+  }).then(function (blob) {
+    var name = 'COR-GPPT-R006_' + (safeName(get(p.data, 's1.codigo')) ? safeName(get(p.data, 's1.codigo')) + '_' : '') + (safeName(get(p.data, 's1.nombre')) || 'piloto') + '_' + STAGE_FILE[ph] + '.xlsx';
+    deliver(blob, name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Excel de la parte listo');
+  }, function () { toast('No se pudo generar el Excel de esta parte.'); }).then(function () {
+    if (btn) { btn.disabled = false; btn.innerHTML = label; }
+  });
+}
+
 /* ---------- Excel ---------- */
 function makeExcel(p) {
   var btn = document.getElementById('btnExcel');
@@ -942,6 +976,7 @@ app.addEventListener('click', function (e) {
   if (!p) return;
   if (ds.act === 'menu') return pilotMenu(p);
   if (ds.act === 'excel') return makeExcel(p);
+  if (ds.act === 'excelStage') return makeStageExcel(p, ds.ph);
   if (ds.act === 'pct') return calcPct(p);
   if (ds.setp) {
     var curV = get(p.data, ds.setp);

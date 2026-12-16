@@ -478,5 +478,128 @@
     });
   }
 
-  g.COR = { buildXlsx: build, FIXED8: FIXED8, CRIT9: CRIT9, STD: STD, fmtDate: fmtDate };
+
+  /* ---------- Excel por etapa (formato en 3 partes, una plantilla por parte) ---------- */
+  var CRIT_ROWS = [0, 1, 2, 4, 5]; /* criterios de la app -> filas del formato ("¿Se identificaron mejoras?" no está en la app) */
+  function fillStage(S, wb, styles, d, stage) {
+    var W = new Writer(S, styles), off = 0;
+    var s1 = d.s1 || {}, s2 = d.s2 || {}, s8 = d.s8 || {}, s9 = d.s9 || {}, s10 = d.s10 || {}, s11 = d.s11 || {}, s12 = d.s12 || {};
+    var R = function (r) { return r + off; };
+    function dyn(first, cap, h, list, write) {
+      var extra = Math.max(0, list.length - cap);
+      var lastStart = R(first) + (cap - 1) * h;
+      insertBlock(S, wb, lastStart, lastStart + h - 1, extra);
+      var base = R(first);
+      list.forEach(function (row, i) { write(base + i * h, row, i); });
+      off += extra * h;
+    }
+    function naList(t) { return t.na ? [{ __na: true }] : t.rows; }
+    var t7 = tableRows(d.s7);
+    function kpis(first, withRes) {
+      dyn(first, 4, 2, naList(t7), function (r, x) {
+        if (x.__na) { W.text('A' + r, 'No aplica'); return; }
+        W.text('A' + r, x.kpi); W.text('I' + r, x.evalua); W.text('T' + r, x.meta);
+        if (withRes) {
+          W.text('AB' + r, x.resultado);
+          W.box('AI' + r, x.cumple === 'Sí'); W.box('AK' + r, x.cumple === 'Parcial'); W.box('AM' + r, x.cumple === 'No');
+        }
+      });
+    }
+    function valid(first) {
+      [['elab', 0], ['rev', 1], ['aprob', 2]].forEach(function (p) {
+        var x = s12[p[0]] || {}, r = R(first + p[1]);
+        W.text('J' + r, x.nombre); W.text('AH' + r, fmtDate(x.fecha), 'center');
+        setRowHeight(S, r, Math.max(rowHeight(S, r), 30));
+      });
+    }
+    if (stage === 'antes') {
+      W.text('I15', s1.nombre); W.text('AC15', s1.codigo);
+      W.text('I17', 'Inicio: ' + fmtDate(s1.inicio) + '\n\nFinal: ' + fmtDate(s1.fin));
+      W.text('AC17', s1.lugar); W.text('I20', s1.responsable); W.text('AC20', s1.encargado);
+      W.text('I22', s1.objetivo); W.text('AC22', s1.partes);
+      W.text('I25', s1.resultado); W.text('AC25', s1.evidenciaCom); W.text('I28', s1.alcance);
+      W.text('N37', s2.hipotesis); W.text('N39', s2.lineaBase); W.text('N47', s2.metodo);
+      if (v(s2.criterios)) W.text('N55', s2.criterios);
+      kpis(63, false);
+      valid(75);
+    } else if (stage === 'campo') {
+      dyn(16, 7, 1, naList(tableRows(d.s3)), function (r, x, i) {
+        W.text('A' + r, i + 1, 'keep');
+        if (x.__na) { W.text('C' + r, 'No aplica'); return; }
+        W.text('C' + r, x.etapa); W.text('L' + r, x.desc); W.text('AA' + r, x.tiempo, 'center'); W.text('AE' + r, x.equipo);
+      });
+      dyn(29, 6, 1, naList(tableRows(d.s4)), function (r, x) {
+        if (x.__na) { W.text('A' + r, 'No aplica'); return; }
+        W.text('A' + r, x.recurso); W.text('M' + r, x.cantidad, 'center'); W.text('S' + r, x.unidad, 'center'); W.text('X' + r, x.porcentaje, 'center'); W.text('AC' + r, x.obs);
+      });
+      /* Resultados obtenidos: resultado de cada KPI */
+      dyn(43, 6, 1, t7.na ? [] : t7.rows, function (r, x) {
+        W.text('A' + r, x.kpi); W.text('M' + r, x.resultado); W.text('Z' + r, x.cumple ? 'Cumple: ' + x.cumple : '', 'center'); W.text('AF' + r, x.meta ? 'Meta: ' + v(x.meta) : '');
+      });
+      kpis(54, true);
+      var fx = s8.fixed || {}, fixedRows = [66, 68, 70, 71, 72, 73];
+      FIXED8.forEach(function (a, i) {
+        var x = fx[a.k] || {}, r = R(fixedRows[i]);
+        W.text('J' + r, x.sit); W.text('U' + r, x.accion); W.text('AH' + r, x.resp);
+      });
+      var otros = (s8.otros || []).filter(function (o) { return v(o.aspecto) || v(o.sit) || v(o.accion) || v(o.resp); });
+      dyn(74, 4, 1, otros, function (r, x) {
+        W.text('A' + r, 'Otro: ' + v(x.aspecto), 'keep'); W.text('J' + r, x.sit); W.text('U' + r, x.accion); W.text('AH' + r, x.resp);
+      });
+      valid(82);
+    } else {
+      var opts = ['Sí', 'Parcialmente o requiere ajustes', 'No', 'No aplica'], colsC = ['T', 'W', 'AG', 'AK'];
+      CRIT9.forEach(function (q, i) {
+        var val = (s9.crit || [])[i];
+        colsC.forEach(function (c, j) { W.box(c + (17 + CRIT_ROWS[i]), val === opts[j]); });
+      });
+      W.text('A25', s9.grafico); W.text('A40', s9.conclusion);
+      var trio = function (r, options, val) { ['P', 'X', 'AF'].forEach(function (c, j) { W.box(c + r, val === options[j]); }); };
+      if (s10.decision === 'No aplica') {
+        W.text('P53', 'No aplica'); W.text('P55', 'No aplica'); W.text('P56', 'No aplica');
+        trio(51, [], ''); trio(52, [], ''); trio(54, [], '');
+      } else {
+        trio(51, ['Implementar', 'Implementar con ajustes', 'Realizar nueva prueba'], s10.decision);
+        trio(52, ['Sí', 'No', 'Pendiente'], s10.cronograma);
+        W.text('P53', s10.frec); W.text('P55', s10.frec);
+        trio(54, ['Sí', 'No', 'Pendiente'], s10.kpiDef);
+        W.text('P56', s10.resp);
+      }
+      W.text('Q62', s11.ordenEjec); W.text('Q63', s11.ordenLiq); W.text('Q64', fmtDate(s11.fechaCierre));
+      valid(69);
+      dyn(78, 5, 1, naList(tableRows(d.s13)), function (r, x, i) {
+        W.text('A' + r, i + 1, 'keep');
+        if (x.__na) { W.text('D' + r, 'No aplica'); return; }
+        W.text('D' + r, x.anexo); W.text('R' + r, x.desc);
+      });
+    }
+    return W;
+  }
+  function buildStage(JSZip, rec, stage, templateB64, opts) {
+    var d = rec || {}, photos = (opts && opts.photos) || [];
+    return JSZip.loadAsync(templateB64, typeof templateB64 === 'string' ? { base64: true } : {}).then(function (zip) {
+      return Promise.all([
+        zip.file('xl/worksheets/sheet1.xml').async('string'),
+        zip.file('xl/styles.xml').async('string'),
+        zip.file('xl/workbook.xml').async('string')
+      ]).then(function (x) {
+        var S = parseSheet(x[0]), styles = new StyleBook(x[1]);
+        var m = /\$A\$1:\$AN\$(\d+)/.exec(x[2]);
+        var wb = { printEnd: m ? +m[1] : 90 };
+        var W = fillStage(S, wb, styles, d, stage);
+        fitHeights(S, W.filled);
+        zip.file('xl/worksheets/sheet1.xml', serializeSheet(S));
+        var wbx = x[2].replace(/\$A\$1:\$AN\$\d+/, '$A$1:$AN$' + wb.printEnd);
+        if (photos.length) wbx = wbx.replace('</sheets>', '<sheet name="Anexo fotográfico" sheetId="2" r:id="rIdFotos"/></sheets>');
+        zip.file('xl/workbook.xml', wbx);
+        if (zip.file('xl/calcChain.xml')) zip.remove('xl/calcChain.xml');
+        return (photos.length ? addPhotoSheet(zip, styles, d, photos) : Promise.resolve()).then(function () {
+          zip.file('xl/styles.xml', styles.toXml());
+          return zip.generateAsync({ type: (opts && opts.asBuffer) ? 'nodebuffer' : 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' });
+        });
+      });
+    });
+  }
+
+  g.COR = { buildStage: buildStage, buildXlsx: build, FIXED8: FIXED8, CRIT9: CRIT9, STD: STD, fmtDate: fmtDate };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -65,3 +65,12 @@ Publicar cambios a la app
 Suba los archivos modificados al mismo repositorio (reemplazándolos) y, en sw.js,
 cambie VERSION (por ejemplo, de cor-campo-v1 a cor-campo-v2) para que los celulares
 descarguen la versión nueva la próxima vez que abran la app con señal.
+
+
+CAMBIO V3 · Excel por etapa
+---------------------------
+- Cada etapa (Antes de la visita, En campo, Cierre) tiene el botón "Generar Excel de esta parte",
+  que descarga SOLO esa parte del formato en 3 partes (archivo ..._Parte1_Antes / _Parte2_Durante / _Parte3_Cierre).
+- Las fotos van en una hoja "Anexo fotográfico" del Excel de la Parte 2.
+- Se mantiene el botón "Revisar y generar Excel" con el documento completo anterior.
+- Archivo nuevo: plantilla_etapas.js (las 3 plantillas). sw.js pasó a cor-campo-v10.
